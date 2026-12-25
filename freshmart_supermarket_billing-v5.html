@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreshMart POS — Ready-to-Scan Supermarket Billing</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --accent: #f59e0b;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --blue: #2563eb;
+      --purple: #7c3aed;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    /* Header */
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #0f766e 100%);
+      color: #fff; padding: 10px 14px;
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+    }
+    .brand { display: flex; align-items: center; gap: 9px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 9px;
+      background: var(--accent); color: #0f172a;
+      display: grid; place-items: center; font-size: 1.2rem; font-weight: 900;
+    }
+    .brand h1 { margin: 0; font-size: 1.08rem; }
+    .brand small { opacity: 0.8; font-size: 0.7rem; display: block; }
+
+    nav { display: flex; gap: 5px; flex-wrap: wrap; }
+    nav button {
+      background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.18);
+      padding: 7px 11px; border-radius: 8px; cursor: pointer; font-weight: 600;
+      font-size: 0.82rem; display: flex; align-items: center; gap: 5px;
+    }
+    nav button.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+
+    main { max-width: 1100px; margin: 10px auto; padding: 0 10px 40px; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+
+    .card {
+      background: var(--card); border-radius: 12px; padding: 12px;
+      box-shadow: 0 1px 4px rgba(15,23,42,0.08); margin-bottom: 12px;
+      border: 1px solid #e2e8f0;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 0.96rem; display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+
+    /* Always-On Camera Panel */
+    .cam-panel {
+      background: #0f172a; color: #fff; border-radius: 12px; padding: 10px;
+      margin-bottom: 12px; border: 2px solid var(--primary);
+    }
+    .cam-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;
+    }
+    .cam-title { font-weight: 700; font-size: 0.92rem; display: flex; align-items: center; gap: 6px; }
+    .cam-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; display: inline-block; }
+    .cam-dot.off { background: #ef4444; }
+    .cam-stage {
+      position: relative; width: 100%; max-width: 480px; margin: 0 auto;
+      border-radius: 10px; overflow: hidden; background: #1e293b; min-height: 210px;
+    }
+    #camVideo {
+      width: 100%; height: 230px; object-fit: cover; display: block; background: #0f172a;
+    }
+    .cam-overlay-msg {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 12px; text-align: center;
+      background: rgba(15,23,42,0.78); color: #e2e8f0; font-size: 0.84rem; gap: 8px;
+    }
+    .cam-overlay-msg.hidden { display: none; }
+    .scan-line {
+      position: absolute; left: 10%; right: 10%; top: 50%; height: 2px;
+      background: rgba(34,197,94,0.9); box-shadow: 0 0 8px #22c55e; pointer-events: none;
+    }
+    .cam-controls { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+
+    /* Inputs & Buttons */
+    input, select {
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 0.92rem; width: 100%; background: #fff;
+    }
+    input:focus, select:focus { outline: 2px solid #99f6e4; border-color: var(--primary); }
+    label { font-size: 0.76rem; font-weight: 700; color: var(--muted); display: block; margin-bottom: 3px; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 9px; margin-bottom: 9px; }
+
+    .btn {
+      padding: 8px 12px; border: none; border-radius: 8px; cursor: pointer;
+      font-weight: 700; font-size: 0.86rem; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-amber { background: var(--accent); color: #0f172a; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; padding: 5px 9px; font-size: 0.8rem; }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-outline { background: #fff; border: 1px solid var(--border); color: var(--text); }
+
+    /* Quick Loose Chips */
+    .quick-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .quick-btn {
+      background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px;
+      padding: 6px 9px; cursor: pointer; font-size: 0.8rem; text-align: left;
+    }
+    .quick-btn b { color: #92400e; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    th, td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 0.86rem; }
+    th { background: #f8fafc; color: var(--muted); font-weight: 700; font-size: 0.76rem; text-transform: uppercase; }
+    .qty-input { width: 68px; padding: 4px; font-weight: 600; }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 99px; font-size: 0.7rem; font-weight: 700; }
+    .badge-loose { background: #fef3c7; color: #92400e; }
+    .badge-pack { background: #ccfbf1; color: #115e59; }
+    .badge-low { background: #fee2e2; color: #991b1b; }
+    .badge-ok { background: #dcfce7; color: #166534; }
+
+    /* Summary & Payments */
+    .total-box {
+      background: linear-gradient(135deg, #0f766e, #115e59); color: #fff;
+      border-radius: 10px; padding: 10px 14px; margin: 8px 0;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .total-box .amt { font-size: 1.55rem; font-weight: 900; }
+    .summary-line { display: flex; justify-content: space-between; padding: 2px 0; font-size: 0.9rem; }
+    .pay-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin: 6px 0 10px; }
+    .pay-pill {
+      padding: 9px 5px; border: 2px solid #e2e8f0; border-radius: 8px;
+      background: #f8fafc; cursor: pointer; font-weight: 700; font-size: 0.82rem; text-align: center;
+    }
+    .pay-pill.active.cash { border-color: var(--success); background: #dcfce7; color: #166534; }
+    .pay-pill.active.card { border-color: var(--blue); background: #dbeafe; color: #1e40af; }
+    .pay-pill.active.phonepe { border-color: var(--purple); background: #f3e8ff; color: #6b21a8; }
+
+    /* KPIs & Report Filters */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .kpi {
+      background: #fff; border-radius: 10px; padding: 12px; border: 1px solid #e2e8f0;
+      border-left: 5px solid var(--primary);
+    }
+    .kpi.amber { border-left-color: var(--accent); }
+    .kpi.blue { border-left-color: var(--blue); }
+    .kpi.purple { border-left-color: var(--purple); }
+    .kpi.red { border-left-color: var(--danger); }
+    .kpi .label { font-size: 0.74rem; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+    .kpi .val { font-size: 1.35rem; font-weight: 800; margin-top: 3px; }
+    .filter-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    .filter-btn {
+      padding: 6px 11px; border-radius: 99px; border: 1px solid var(--border);
+      background: #fff; cursor: pointer; font-weight: 600; font-size: 0.8rem;
+    }
+    .filter-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    /* Thermal Print */
+    #receipt { display: none; }
+    @media print {
+      body * { visibility: hidden; }
+      #receipt, #receipt * { visibility: visible; }
+      #receipt {
+        display: block !important; position: absolute; left: 0; top: 0;
+        width: 78mm; padding: 6px; font-family: monospace; font-size: 12px; color: #000;
+      }
+      #receipt h3, #receipt p { margin: 2px 0; text-align: center; }
+      #receipt table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+      #receipt th, #receipt td { border-bottom: 1px dashed #000; padding: 3px 0; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon">🛒</div>
+    <div>
+      <h1>FreshMart POS</h1>
+      <small>Ready-to-Scan Billing & Reports</small>
+    </div>
+  </div>
+  <nav>
+    <button class="active" onclick="showTab('billing', this)">🧾 Billing</button>
+    <button onclick="showTab('products', this)">📦 Products</button>
+    <button onclick="showTab('purchase', this)">🚚 Purchase</button>
+    <button onclick="showTab('reports', this)">📊 Reports</button>
+  </nav>
+</header>
+
+<main>
+  <!-- TAB 1: BILLING -->
+  <section id="billing" class="tab active">
+
+    <!-- 1. ALWAYS-ON CAMERA SCANNER (TOP) -->
+    <div class="cam-panel">
+      <div class="cam-header">
+        <div class="cam-title">
+          <span class="cam-dot off" id="camDot"></span>
+          <span id="camStatusText">📷 Starting Camera...</span>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-primary" style="padding:5px 10px; font-size:0.78rem;" onclick="startLiveCamera()">▶ On</button>
+          <button class="btn btn-danger" style="padding:5px 10px; font-size:0.78rem;" onclick="stopLiveCamera()">■ Off</button>
+        </div>
+      </div>
+
+      <div class="cam-stage">
+        <video id="camVideo" autoplay playsinline muted></video>
+        <div class="scan-line" id="scanLine" style="display:none;"></div>
+        <div class="cam-overlay-msg" id="camOverlay">
+          <div id="camOverlayText">
+            Tap <b>▶ On</b> to open live camera here.<br>
+            <small style="opacity:0.85;">Note: Chrome blocks live camera on <code>content://</code> local files unless served over HTTPS/localhost.</small>
+          </div>
+          <button class="btn btn-amber" style="padding:6px 12px; font-size:0.8rem;" onclick="startLiveCamera()">▶ Enable Camera Here</button>
+        </div>
+      </div>
+
+      <div class="cam-controls">
+        <button class="btn btn-blue" style="font-size:0.82rem;" onclick="captureAndDecodeFrame()">⚡ Scan Frame Now</button>
+        <div style="display:flex; gap:6px; flex:1; min-width:210px; max-width:340px;">
+          <input id="scanInput" type="text" placeholder="USB Scan / Code (101, 102...)" style="padding:7px 9px; font-size:0.86rem;" />
+          <button class="btn btn-amber" onclick="addFromScan()">Add</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. LOOSE ITEMS (BELOW CAMERA) -->
+    <div class="card">
+      <h3>⚖️ Loose Items (Simple Codes — Tap to Add)</h3>
+      <div id="quickLooseList" class="quick-items"></div>
+    </div>
+
+    <!-- 3. ADDED ITEMS LIST (CART) -->
+    <div class="card">
+      <h3><span>🛍️ Added Items List</span> <span id="cartCountBadge" class="badge badge-pack">0 Items</span></h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Rate (₹)</th>
+              <th>Qty / Kg</th>
+              <th>Amount (₹)</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="cartBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 4. BILLING AMOUNT & PAYMENT PROCESS -->
+    <div class="card">
+      <h3>💰 Billing Amount & Payment Process</h3>
+      <div class="summary-line"><span>Total Items:</span><strong id="sumItems">0</strong></div>
+      <div class="summary-line"><span>Subtotal:</span><strong id="sumSub">₹0.00</strong></div>
+      <div class="row" style="margin-top:6px;">
+        <div>
+          <label>Discount (₹)</label>
+          <input id="discountInput" type="number" min="0" value="0" oninput="renderCart()" />
+        </div>
+        <div>
+          <label>Customer Name / Phone (Optional)</label>
+          <input id="custName" type="text" placeholder="Walk-in Customer" />
+        </div>
+      </div>
+
+      <div class="total-box">
+        <span>GRAND TOTAL</span>
+        <span class="amt" id="sumGrand">₹0.00</span>
+      </div>
+
+      <label>Select Payment Mode</label>
+      <div class="pay-grid">
+        <div class="pay-pill active cash" onclick="selectPayMode('Cash', this)">💵 Cash</div>
+        <div class="pay-pill card" onclick="selectPayMode('Card', this)">💳 Card</div>
+        <div class="pay-pill phonepe" onclick="selectPayMode('PhonePe / UPI', this)">📱 PhonePe</div>
+      </div>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-success" style="flex:2; padding:12px; font-size:0.96rem;" onclick="completeBill(true)">
+          🖨️ Save & Print Bill
+        </button>
+        <button class="btn btn-outline" style="flex:1; padding:12px;" onclick="completeBill(false)">💾 Save Only</button>
+        <button class="btn btn-danger" style="flex:0.8; padding:12px;" onclick="clearCart()">🗑️ Clear</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: PRODUCTS & STOCK -->
+  <section id="products" class="tab">
+    <div class="card">
+      <h3>➕ Add / Update Product & Loose Code</h3>
+      <input type="hidden" id="editProdId" />
+      <div class="row">
+        <div>
+          <label>Barcode / Simple Code *</label>
+          <input id="pCode" type="text" placeholder="Scan or e.g. 101" />
+        </div>
+        <div>
+          <label>Product Name *</label>
+          <input id="pName" type="text" placeholder="e.g. Good Day / Kandipappu" />
+        </div>
+        <div>
+          <label>Type / Unit</label>
+          <select id="pUnit">
+            <option value="pcs">Packet / Pcs</option>
+            <option value="kg">Loose (Kg)</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Buy Rate (₹)</label>
+          <input id="pCost" type="number" step="0.01" placeholder="0.00" />
+        </div>
+        <div>
+          <label>Sell Rate (₹) *</label>
+          <input id="pPrice" type="number" step="0.01" placeholder="0.00" />
+        </div>
+        <div>
+          <label>Current Stock</label>
+          <input id="pStock" type="number" step="0.01" placeholder="0" />
+        </div>
+        <div>
+          <label>Low Stock Alert At</label>
+          <input id="pMin" type="number" step="0.01" value="5" />
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="saveProduct()">💾 Save Product</button>
+      <button class="btn btn-outline" onclick="resetProdForm()">Clear</button>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <h3 style="margin:0;">📋 Product Catalog & Live Stock</h3>
+        <input id="prodSearch" type="text" placeholder="Search name or code..." style="max-width:240px;" oninput="renderProducts()" />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Code</th><th>Name</th><th>Unit</th><th>Buy</th><th>Sell</th><th>Stock</th><th>Status</th><th>Action</th></tr>
+          </thead>
+          <tbody id="prodBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: PURCHASE -->
+  <section id="purchase" class="tab">
+    <div class="card">
+      <h3>🚚 Add Purchase Stock & Update Rates</h3>
+      <div class="row">
+        <div>
+          <label>Select Product</label>
+          <select id="purProd" onchange="fillPurchaseRates()"></select>
+        </div>
+        <div>
+          <label>Qty / Kg Purchased *</label>
+          <input id="purQty" type="number" step="0.01" placeholder="e.g. 25" />
+        </div>
+        <div>
+          <label>Buy Rate / Unit (₹)</label>
+          <input id="purCost" type="number" step="0.01" />
+        </div>
+        <div>
+          <label>New Sell Rate (₹)</label>
+          <input id="purPrice" type="number" step="0.01" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Supplier Name</label>
+          <input id="purSupplier" type="text" placeholder="e.g. Sri Lakshmi Traders" />
+        </div>
+        <div style="display:flex; align-items:flex-end;">
+          <button class="btn btn-primary" onclick="savePurchase()">✅ Save Purchase & Update Stock</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🧾 Purchase History</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Item</th><th>Qty</th><th>Buy</th><th>Total (₹)</th><th>Sell</th><th>Supplier</th></tr></thead>
+          <tbody id="purHistoryBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: REPORTS -->
+  <section id="reports" class="tab">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <h3 style="margin:0;">📊 Sales, Purchase & Stock Reports</h3>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="exportBackup()">⬇️ Backup (.json)</button>
+          <label class="btn btn-outline" style="margin:0; cursor:pointer;">
+            ⬆️ Restore
+            <input type="file" accept=".json" style="display:none;" onchange="importBackup(event)" />
+          </label>
+        </div>
+      </div>
+
+      <div class="filter-bar" style="margin-top:10px;">
+        <button class="filter-btn active" onclick="setReportPeriod('day', this)">Today</button>
+        <button class="filter-btn" onclick="setReportPeriod('week', this)">Week</button>
+        <button class="filter-btn" onclick="setReportPeriod('month', this)">Month</button>
+        <button class="filter-btn" onclick="setReportPeriod('year', this)">Year</button>
+        <button class="filter-btn" onclick="setReportPeriod('all', this)">All Time</button>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi"><div class="label">Total Sales</div><div class="val" id="repSales">₹0.00</div></div>
+        <div class="kpi blue"><div class="label">Total Purchases</div><div class="val" id="repPurchases">₹0.00</div></div>
+        <div class="kpi amber"><div class="label">Est. Stock Value</div><div class="val" id="repStockVal">₹0.00</div></div>
+        <div class="kpi red"><div class="label">Low Stock Items</div><div class="val" id="repLowCount">0</div></div>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi" style="border-left-color:var(--success);"><div class="label">💵 Cash</div><div class="val" id="repCash">₹0.00</div></div>
+        <div class="kpi blue"><div class="label">💳 Card</div><div class="val" id="repCard">₹0.00</div></div>
+        <div class="kpi purple"><div class="label">📱 PhonePe / UPI</div><div class="val" id="repUpi">₹0.00</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🧾 Filtered Sales Bills</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Bill #</th><th>Date</th><th>Customer</th><th>Payment</th><th>Items</th><th>Total (₹)</th></tr></thead>
+          <tbody id="repSalesBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>⚠️ Low Stock Alert Report</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Code</th><th>Product</th><th>Stock</th><th>Min</th><th>Buy Rate</th></tr></thead>
+          <tbody id="repLowBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- THERMAL PRINT RECEIPT -->
+<div id="receipt">
+  <h3 id="recShop">FRESHMART SUPERMARKET</h3>
+  <p id="recDate"></p>
+  <p id="recBillNo"></p>
+  <table>
+    <thead><tr><th style="text-align:left;">Item</th><th style="text-align:right;">Qty</th><th style="text-align:right;">Amt</th></tr></thead>
+    <tbody id="recItems"></tbody>
+  </table>
+  <p style="text-align:right;" id="recSub"></p>
+  <p style="text-align:right;" id="recDisc"></p>
+  <h3 style="text-align:right;" id="recGrand"></h3>
+  <p style="margin-top:8px;">Thank you! Visit Again!</p>
+</div>
+
+<script>
+  const STORE_KEY = 'freshmart_pos_v2';
+  let db = JSON.parse(localStorage.getItem(STORE_KEY)) || {
+    products: [
+      { id: 1, code: '8901063010123', name: 'Good Day Biscuit 100g', unit: 'pcs', cost: 16, price: 20, stock: 50, min: 10 },
+      { id: 2, code: '101', name: 'Kandipappu (Toor Dal)', unit: 'kg', cost: 130, price: 155, stock: 25, min: 5 },
+      { id: 3, code: '102', name: 'Chintapandu (Tamarind)', unit: 'kg', cost: 160, price: 190, stock: 4, min: 5 },
+      { id: 4, code: '103', name: 'Bellam (Jaggery)', unit: 'kg', cost: 52, price: 65, stock: 18, min: 5 },
+      { id: 5, code: '104', name: 'Sona Masoori Rice', unit: 'kg', cost: 48, price: 58, stock: 100, min: 20 }
+    ],
+    sales: [],
+    purchases: [],
+    nextBillNo: 1001
+  };
+
+  let cart = [];
+  let selectedPayMode = 'Cash';
+  let reportPeriod = 'day';
+  let mediaStream = null;
+  let scanTimer = null;
+  let barcodeDetector = ('BarcodeDetector' in window) ? new BarcodeDetector() : null;
+  let lastScanText = '';
+  let lastScanTime = 0;
+
+  function saveDB() { localStorage.setItem(STORE_KEY, JSON.stringify(db)); }
+
+  function showTab(id, btn) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    btn.classList.add('active');
+    if (id === 'billing') {
+      renderQuickLoose();
+      startLiveCamera();
+    } else {
+      stopLiveCamera();
+    }
+    if (id === 'products') renderProducts();
+    if (id === 'purchase') renderPurchaseTab();
+    if (id === 'reports') renderReports();
+  }
+
+  function selectPayMode(mode, el) {
+    selectedPayMode = mode;
+    document.querySelectorAll('.pay-pill').forEach(p => p.classList.remove('active'));
+    el.classList.add('active');
+  }
+
+  function setCamUI(on, text, overlayMsg = '') {
+    document.getElementById('camDot').className = 'cam-dot' + (on ? '' : ' off');
+    document.getElementById('camStatusText').textContent = text;
+    document.getElementById('scanLine').style.display = on ? 'block' : 'none';
+    const ov = document.getElementById('camOverlay');
+    if (on) {
+      ov.classList.add('hidden');
+    } else {
+      ov.classList.remove('hidden');
+      if (overlayMsg) document.getElementById('camOverlayText').innerHTML = overlayMsg;
+    }
+  }
+
+  async function startLiveCamera() {
+    const video = document.getElementById('camVideo');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCamUI(false, '📷 Camera unavailable', 'Browser camera API not available on this page. Use HTTPS/localhost or USB scanner.');
+      return;
+    }
+    if (mediaStream) {
+      setCamUI(true, '📷 Camera ON — Ready to Scan');
+      return;
+    }
+    setCamUI(false, '📷 Opening Camera...', 'Requesting camera permission...');
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      });
+      video.srcObject = mediaStream;
+      await video.play();
+      setCamUI(true, '📷 Camera ON — Ready to Scan');
+      startAutoScanLoop();
+    } catch (err) {
+      mediaStream = null;
+      const isLocal = location.protocol === 'file:' || location.protocol === 'content:';
+      const msg = isLocal
+        ? 'Chrome blocks live camera on local files (<code>content://</code>). Open via <b>HTTPS</b> or <b>localhost</b>, or use USB/Code below.'
+        : 'Camera permission denied. Allow camera permission in browser settings and tap <b>▶ On</b>.';
+      setCamUI(false, '📷 Camera OFF', msg);
+    }
+  }
+
+  function stopLiveCamera() {
+    if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+    if (mediaStream) {
+      mediaStream.getTracks().forEach(t => t.stop());
+      mediaStream = null;
+    }
+    const video = document.getElementById('camVideo');
+    video.srcObject = null;
+    setCamUI(false, '📷 Camera OFF', 'Tap <b>▶ On</b> to open camera in this box.');
+  }
+
+  function startAutoScanLoop() {
+    if (scanTimer) clearInterval(scanTimer);
+    if (!barcodeDetector) return;
+    const video = document.getElementById('camVideo');
+    scanTimer = setInterval(async () => {
+      if (!mediaStream || video.readyState < 2) return;
+      try {
+        const codes = await barcodeDetector.detect(video);
+        if (codes && codes.length > 0) {
+          const val = (codes[0].rawValue || '').trim();
+          const now = Date.now();
+          if (val && !(val === lastScanText && (now - lastScanTime) < 1800)) {
+            lastScanText = val;
+            lastScanTime = now;
+            document.getElementById('scanInput').value = val;
+            addFromScan();
+          }
+        }
+      } catch {}
+    }, 650);
+  }
+
+  async function captureAndDecodeFrame() {
+    const video = document.getElementById('camVideo');
+    if (!mediaStream || video.readyState < 2) {
+      alert('Camera is OFF. Tap ▶ On first.');
+      return;
+    }
+    if (!barcodeDetector) {
+      alert('Auto barcode detector not supported in this browser. Use USB scanner or enter code.');
+      return;
+    }
+    const codes = await barcodeDetector.detect(video);
+    if (codes && codes.length > 0) {
+      document.getElementById('scanInput').value = (codes[0].rawValue || '').trim();
+      addFromScan();
+    } else {
+      alert('No barcode detected in frame. Bring barcode closer to the green line.');
+    }
+  }
+
+  // Billing Logic
+  document.getElementById('scanInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); addFromScan(); }
+  });
+
+  function addFromScan() {
+    const q = document.getElementById('scanInput').value.trim().toLowerCase();
+    if (!q) return;
+    let p = db.products.find(x => x.code.toLowerCase() === q) ||
+            db.products.find(x => x.name.toLowerCase().includes(q));
+    if (!p) {
+      alert('Product not found! Add it in Products tab.');
+      return;
+    }
+    addToCart(p);
+    document.getElementById('scanInput').value = '';
+  }
+
+  function addToCart(p) {
+    const existing = cart.find(c => c.id === p.id);
+    if (existing) {
+      existing.qty = +(existing.qty + (p.unit === 'kg' ? 0.5 : 1)).toFixed(2);
+    } else {
+      cart.push({ id: p.id, name: p.name, unit: p.unit, price: p.price, qty: 1 });
+    }
+    renderCart();
+  }
+
+  function renderQuickLoose() {
+    const loose = db.products.filter(p => p.unit === 'kg');
+    document.getElementById('quickLooseList').innerHTML = loose.map(p =>
+      `<button class="quick-btn" onclick="addToCartById(${p.id})">
+        <b>[${p.code}]</b> ${p.name}<br><small>₹${p.price}/kg</small>
+      </button>`
+    ).join('') || '<small style="color:var(--muted);">No loose items added yet.</small>';
+  }
+
+  function addToCartById(id) {
+    const p = db.products.find(x => x.id === id);
+    if (p) addToCart(p);
+  }
+
+  function updateCartQty(idx, val) {
+    const v = parseFloat(val);
+    if (!isNaN(v) && v > 0) { cart[idx].qty = v; renderCart(); }
+  }
+
+  function updateCartPrice(idx, val) {
+    const v = parseFloat(val);
+    if (!isNaN(v) && v >= 0) { cart[idx].price = v; renderCart(); }
+  }
+
+  function removeCartItem(idx) { cart.splice(idx, 1); renderCart(); }
+
+  function clearCart() {
+    cart = [];
+    document.getElementById('discountInput').value = 0;
+    renderCart();
+  }
+
+  function renderCart() {
+    const body = document.getElementById('cartBody');
+    document.getElementById('cartCountBadge').textContent = `${cart.length} Item${cart.length === 1 ? '' : 's'}`;
+    if (cart.length === 0) {
+      body.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:18px;">Scan barcode or tap a loose item above</td></tr>';
+      document.getElementById('sumItems').textContent = '0';
+      document.getElementById('sumSub').textContent = '₹0.00';
+      document.getElementById('sumGrand').textContent = '₹0.00';
+      return;
+    }
+    let sub = 0;
+    body.innerHTML = cart.map((c, i) => {
+      const amt = c.price * c.qty;
+      sub += amt;
+      return `<tr>
+        <td><strong>${c.name}</strong> <span class="badge ${c.unit==='kg'?'badge-loose':'badge-pack'}">${c.unit}</span></td>
+        <td><input class="qty-input" type="number" step="0.01" value="${c.price}" onchange="updateCartPrice(${i}, this.value)" /></td>
+        <td><input class="qty-input" type="number" step="0.01" value="${c.qty}" onchange="updateCartQty(${i}, this.value)" /></td>
+        <td><strong>₹${amt.toFixed(2)}</strong></td>
+        <td><button class="btn btn-danger" onclick="removeCartItem(${i})">✕</button></td>
+      </tr>`;
+    }).join('');
+    const disc = parseFloat(document.getElementById('discountInput').value) || 0;
+    const grand = Math.max(0, sub - disc);
+    document.getElementById('sumItems').textContent = cart.length;
+    document.getElementById('sumSub').textContent = `₹${sub.toFixed(2)}`;
+    document.getElementById('sumGrand').textContent = `₹${grand.toFixed(2)}`;
+  }
+
+  function completeBill(shouldPrint) {
+    if (cart.length === 0) { alert('Cart is empty!'); return; }
+    const sub = cart.reduce((s, c) => s + (c.price * c.qty), 0);
+    const disc = parseFloat(document.getElementById('discountInput').value) || 0;
+    const grand = Math.max(0, sub - disc);
+    const now = new Date();
+    const bill = {
+      billNo: db.nextBillNo++,
+      ts: now.toISOString(),
+      date: now.toLocaleString(),
+      customer: document.getElementById('custName').value || 'Walk-in',
+      mode: selectedPayMode,
+      items: [...cart],
+      subtotal: sub,
+      discount: disc,
+      total: grand
+    };
+    cart.forEach(c => {
+      const p = db.products.find(x => x.id === c.id);
+      if (p) p.stock = +((p.stock || 0) - c.qty).toFixed(2);
+    });
+    db.sales.unshift(bill);
+    saveDB();
+    if (shouldPrint) {
+      document.getElementById('recDate').textContent = bill.date;
+      document.getElementById('recBillNo').textContent = `Bill #${bill.billNo} | ${bill.mode}`;
+      document.getElementById('recItems').innerHTML = bill.items.map(i =>
+        `<tr><td>${i.name}</td><td style="text-align:right;">${i.qty} ${i.unit}</td><td style="text-align:right;">${(i.price*i.qty).toFixed(2)}</td></tr>`
+      ).join('');
+      document.getElementById('recSub').textContent = `Subtotal: ₹${bill.subtotal.toFixed(2)}`;
+      document.getElementById('recDisc').textContent = `Discount: ₹${bill.discount.toFixed(2)}`;
+      document.getElementById('recGrand').textContent = `TOTAL: ₹${bill.total.toFixed(2)}`;
+      window.print();
+    } else {
+      alert(`Bill #${bill.billNo} (${bill.mode}) saved!`);
+    }
+    clearCart();
+    document.getElementById('custName').value = '';
+  }
+
+  // Products
+  function saveProduct() {
+    const id = document.getElementById('editProdId').value;
+    const code = document.getElementById('pCode').value.trim();
+    const name = document.getElementById('pName').value.trim();
+    const unit = document.getElementById('pUnit').value;
+    const cost = parseFloat(document.getElementById('pCost').value) || 0;
+    const price = parseFloat(document.getElementById('pPrice').value);
+    const stock = parseFloat(document.getElementById('pStock').value) || 0;
+    const min = parseFloat(document.getElementById('pMin').value) || 5;
+    if (!code || !name || isNaN(price)) { alert('Fill Code, Name, and Sell Rate.'); return; }
+    if (id) {
+      const p = db.products.find(x => x.id == id);
+      Object.assign(p, { code, name, unit, cost, price, stock, min });
+    } else {
+      if (db.products.some(x => x.code === code)) { alert('Code/Barcode already exists!'); return; }
+      db.products.push({ id: Date.now(), code, name, unit, cost, price, stock, min });
+    }
+    saveDB(); resetProdForm(); renderProducts(); renderQuickLoose();
+  }
+
+  function resetProdForm() {
+    ['editProdId','pCode','pName','pCost','pPrice','pStock'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('pMin').value = 5;
+  }
+
+  function editProduct(id) {
+    const p = db.products.find(x => x.id === id);
+    if (!p) return;
+    document.getElementById('editProdId').value = p.id;
+    document.getElementById('pCode').value = p.code;
+    document.getElementById('pName').value = p.name;
+    document.getElementById('pUnit').value = p.unit;
+    document.getElementById('pCost').value = p.cost;
+    document.getElementById('pPrice').value = p.price;
+    document.getElementById('pStock').value = p.stock;
+    document.getElementById('pMin').value = p.min || 5;
+    window.scrollTo(0, 0);
+  }
+
+  function deleteProduct(id) {
+    if (!confirm('Delete this product?')) return;
+    db.products = db.products.filter(x => x.id !== id);
+    saveDB(); renderProducts(); renderQuickLoose();
+  }
+
+  function renderProducts() {
+    const q = document.getElementById('prodSearch').value.toLowerCase();
+    const list = db.products.filter(p => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q));
+    document.getElementById('prodBody').innerHTML = list.map(p => {
+      const low = (p.stock || 0) <= (p.min || 5);
+      return `<tr>
+        <td><b>${p.code}</b></td><td>${p.name}</td>
+        <td><span class="badge ${p.unit==='kg'?'badge-loose':'badge-pack'}">${p.unit}</span></td>
+        <td>₹${p.cost}</td><td><b>₹${p.price}</b></td><td>${p.stock} ${p.unit}</td>
+        <td><span class="badge ${low?'badge-low':'badge-ok'}">${low?'LOW':'OK'}</span></td>
+        <td>
+          <button class="btn btn-outline" style="padding:3px 7px; font-size:0.75rem;" onclick="editProduct(${p.id})">Edit</button>
+          <button class="btn btn-danger" onclick="deleteProduct(${p.id})">Del</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Purchase
+  function renderPurchaseTab() {
+    const sel = document.getElementById('purProd');
+    sel.innerHTML = db.products.map(p => `<option value="${p.id}">[${p.code}] ${p.name} (Stock: ${p.stock} ${p.unit})</option>`).join('');
+    fillPurchaseRates();
+    document.getElementById('purHistoryBody').innerHTML = db.purchases.map(h =>
+      `<tr><td>${h.date}</td><td>${h.name}</td><td>+${h.qty} ${h.unit}</td><td>₹${h.cost}</td><td><b>₹${(h.qty*h.cost).toFixed(2)}</b></td><td>₹${h.price}</td><td>${h.supplier}</td></tr>`
+    ).join('') || '<tr><td colspan="7" style="text-align:center; color:var(--muted);">No purchases yet.</td></tr>';
+  }
+
+  function fillPurchaseRates() {
+    const p = db.products.find(x => x.id == document.getElementById('purProd').value);
+    if (p) { document.getElementById('purCost').value = p.cost; document.getElementById('purPrice').value = p.price; }
+  }
+
+  function savePurchase() {
+    const id = document.getElementById('purProd').value;
+    const qty = parseFloat(document.getElementById('purQty').value);
+    const cost = parseFloat(document.getElementById('purCost').value) || 0;
+    const price = parseFloat(document.getElementById('purPrice').value) || 0;
+    const supplier = document.getElementById('purSupplier').value || '-';
+    if (!id || isNaN(qty) || qty <= 0) { alert('Enter valid qty.'); return; }
+    const p = db.products.find(x => x.id == id);
+    p.stock = +(p.stock + qty).toFixed(2);
+    p.cost = cost; p.price = price;
+    const now = new Date();
+    db.purchases.unshift({ ts: now.toISOString(), date: now.toLocaleDateString(), name: p.name, unit: p.unit, qty, cost, price, supplier });
+    saveDB();
+    document.getElementById('purQty').value = '';
+    document.getElementById('purSupplier').value = '';
+    alert('Purchase saved & stock updated!');
+    renderPurchaseTab();
+  }
+
+  // Reports
+  function setReportPeriod(period, btn) {
+    reportPeriod = period;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderReports();
+  }
+
+  function inPeriod(isoStr) {
+    if (reportPeriod === 'all') return true;
+    const d = isoStr ? new Date(isoStr) : new Date();
+    const now = new Date();
+    if (reportPeriod === 'day') return d.toDateString() === now.toDateString();
+    if (reportPeriod === 'week') return (now - d) <= 7 * 86400000;
+    if (reportPeriod === 'month') return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    if (reportPeriod === 'year') return d.getFullYear() === now.getFullYear();
+    return true;
+  }
+
+  function renderReports() {
+    const fSales = db.sales.filter(s => inPeriod(s.ts));
+    const fPur = db.purchases.filter(p => inPeriod(p.ts));
+    const totalSales = fSales.reduce((s, b) => s + b.total, 0);
+    const totalPur = fPur.reduce((s, p) => s + (p.qty * p.cost), 0);
+    const stockVal = db.products.reduce((s, p) => s + ((p.stock || 0) * (p.cost || 0)), 0);
+    const lowItems = db.products.filter(p => (p.stock || 0) <= (p.min || 5));
+    const cash = fSales.filter(s => s.mode === 'Cash').reduce((a, b) => a + b.total, 0);
+    const card = fSales.filter(s => s.mode === 'Card').reduce((a, b) => a + b.total, 0);
+    const upi = fSales.filter(s => s.mode.includes('PhonePe') || s.mode.includes('UPI')).reduce((a, b) => a + b.total, 0);
+
+    document.getElementById('repSales').textContent = `₹${totalSales.toFixed(2)}`;
+    document.getElementById('repPurchases').textContent = `₹${totalPur.toFixed(2)}`;
+    document.getElementById('repStockVal').textContent = `₹${stockVal.toFixed(2)}`;
+    document.getElementById('repLowCount').textContent = lowItems.length;
+    document.getElementById('repCash').textContent = `₹${cash.toFixed(2)}`;
+    document.getElementById('repCard').textContent = `₹${card.toFixed(2)}`;
+    document.getElementById('repUpi').textContent = `₹${upi.toFixed(2)}`;
+
+    document.getElementById('repSalesBody').innerHTML = fSales.map(s =>
+      `<tr><td>#${s.billNo}</td><td>${s.date}</td><td>${s.customer}</td><td>${s.mode}</td><td>${s.items.length}</td><td><b>₹${s.total.toFixed(2)}</b></td></tr>`
+    ).join('') || '<tr><td colspan="6" style="text-align:center; color:var(--muted);">No sales in this period.</td></tr>';
+
+    document.getElementById('repLowBody').innerHTML = lowItems.map(p =>
+      `<tr><td><b>${p.code}</b></td><td>${p.name}</td><td style="color:var(--danger); font-weight:700;">${p.stock} ${p.unit}</td><td>${p.min || 5} ${p.unit}</td><td>₹${p.cost}</td></tr>`
+    ).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--success);">All stock levels look good!</td></tr>';
+  }
+
+  function exportBackup() {
+    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `freshmart_backup_${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+  }
+
+  function importBackup(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        if (parsed.products && parsed.sales) {
+          db = parsed; saveDB(); alert('Backup restored!'); renderReports(); renderQuickLoose();
+        }
+      } catch { alert('Invalid backup file.'); }
+    };
+    reader.readAsText(file);
+  }
+
+  // Init
+  renderQuickLoose();
+  renderCart();
+  startLiveCamera();
+</script>
+</body>
+</html>
